@@ -2,10 +2,14 @@
 import functools
 import hashlib
 import http.server
+import logging
 import os
 import socket
 import threading
 import time
+import types
+
+LOGGER = logging.getLogger(__name__)
 
 
 def normalize(name):
@@ -85,8 +89,45 @@ def find_casts():
     # Another eisy service holds the normal mDNS port, so ask for direct replies.
     zc = zeroconf.Zeroconf(unicast=True, ip_version=zeroconf.IPVersion.V4Only)
     casts, browser = pychromecast.get_chromecasts(timeout=10, zeroconf_instance=zc)
-    # Speakers only: TVs, video Chromecasts and speaker groups are left out.
-    return {normalize(c.name): c for c in casts if c.cast_info.cast_type == 'audio'}, (browser, zc)
+    # Speakers and speaker groups; TVs and video Chromecasts are left out.
+    return {normalize(c.name): c for c in casts if c.cast_info.cast_type in ('audio', 'group')}, (browser, zc)
+
+
+def _group_listener():
+    done = threading.Event()
+    ignore = lambda *args: None
+    return types.SimpleNamespace(done=done, multizone_status_received=done.set, multizone_member_added=ignore,
+                                 multizone_member_removed=ignore, multizone_playback_session_updated=ignore)
+
+
+def group_members(group, casts):
+    """The speakers in a group, or an empty list if the group does not say."""
+    from pychromecast.controllers.multizone import MultizoneController
+    try:
+        group.wait(timeout=10)
+        asker = group.__dict__.get('member_asker')
+        if asker is None:
+            asker = (MultizoneController(group.uuid), _group_listener())
+            asker[0].register_listener(asker[1])
+            group.register_handler(asker[0])
+            group.member_asker = asker
+        controller, status = asker
+        status.done.clear()
+        controller.update_members()
+        if not status.done.wait(5):
+            return []
+        wanted = {str(u).replace('-', '').lower() for u in controller.members}
+    except Exception:
+        return []
+    members = []
+    for cast in casts.values():
+        if cast.cast_info.cast_type == 'audio' and str(cast.uuid).replace('-', '').lower() in wanted:
+            try:
+                cast.wait(timeout=5)
+                members.append(cast)
+            except Exception:
+                pass
+    return members
 
 
 def stop_finding(handle):
@@ -177,27 +218,34 @@ def play_and_wait(cast, url, limit=90):
 NotReady = type('NotReady', (RuntimeError,), {})
 
 
-def announce(cast, url, volume=None, resume=True):
+def announce(cast, url, volume=None, resume=True, members=None):
     """Say url, then put the volume back and restart what was playing."""
     try:
         cast.wait(timeout=10)
         own_prefix = url.rsplit('/', 1)[0] + '/'
         previous = snapshot(cast, own_prefix) if resume else None
-        old_volume = cast.status.volume_level if cast.status else None
+        # A group gets its volume set speaker by speaker, so each one can be put back.
+        targets = [cast] if members is None else members
+        old_volumes = [(t, t.status.volume_level) for t in targets if t.status]
         use_media_app(cast)
     except Exception as err:
         raise NotReady(str(err)) from err
-    changed = False
+    changed = []
     finished = False
     try:
-        if volume is not None and old_volume is not None:
-            cast.set_volume(volume / 100.0)
-            changed = True
+        if volume is not None and old_volumes:
+            for target, old in old_volumes:
+                changed.append((target, old))
+                target.set_volume(volume / 100.0)
             time.sleep(0.5)
         finished = play_and_wait(cast, url)
     finally:
+        for target, old in changed:
+            try:
+                target.set_volume(old)
+            except Exception:
+                LOGGER.warning('Could not put a speaker volume back', exc_info=True)
         if changed:
-            cast.set_volume(old_volume)
             time.sleep(0.5)
     if previous and finished:
         cast.media_controller.play_media(previous.pop('url'), previous.pop('content_type'), **previous)

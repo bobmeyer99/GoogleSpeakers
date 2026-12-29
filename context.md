@@ -36,3 +36,7 @@ README: removed duplicate title before first GitHub upload.
 
 Used made-up speaker names in tests and comments before first GitHub upload.
 
+## 2026-12-29T02:20:57.070022+00:00
+
+Added Google speaker groups, with per-speaker volume restore.
+

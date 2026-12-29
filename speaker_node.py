@@ -137,8 +137,17 @@ def say(ctl, node, index, volume):
         if volume is None:
             volume = default_volume(params)
         resume = str(params.get('resume') or 'yes').strip().lower() not in ('no', 'false', 'off', '0')
+        def group_extra(cast):
+            if cast.cast_info.cast_type != 'group':
+                return {}
+            members = tts.group_members(cast, ctl.casts)
+            udi_interface.LOGGER.info('Group %s: %s', node.speaker_name, [m.name for m in members])
+            if not members and volume is not None:
+                udi_interface.LOGGER.warning('Group speakers unknown, so volume is left as it is.')
+            return {'members': members}
+
         try:
-            tts.announce(cast, url, volume, resume)
+            tts.announce(cast, url, volume, resume, **group_extra(cast))
         except tts.NotReady as err:
             udi_interface.LOGGER.warning('%s was not ready (%s). Reconnecting to try once more.',
                                          node.speaker_name, err)
@@ -148,7 +157,7 @@ def say(ctl, node, index, volume):
                 raise RuntimeError('speaker not found on the network')
             node.setDriver('ST', 2, force=True)
             url = 'http://%s:%d/%s' % (tts.local_ip(cast.cast_info.host), ctl.server.server_address[1], filename)
-            tts.announce(cast, url, volume, resume)
+            tts.announce(cast, url, volume, resume, **group_extra(cast))
         node.setDriver('ST', 1, force=True)
         if cast.status:
             node.setDriver('SVOL', round(cast.status.volume_level * 100), force=True)

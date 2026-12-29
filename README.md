@@ -12,7 +12,8 @@ Say typed messages from eisy programs on Google Home / Nest speakers.
 - The volume used for a message is put back to what it was afterwards.
 - Plain web-link audio (many radio streams and audio files) is usually restarted: live radio rejoins live, a file continues from about where it was, and only the current item of a playlist returns.
 - Spotify, YouTube Music and similar apps do **not** resume.
-- Speaker groups, TVs and video Chromecasts are not included.
+- Speaker groups made in the Google Home app appear like speakers and play in sync. Each speaker in the group gets its own volume back.
+- TVs and video Chromecasts are not included.
 
 ## Good to know
 

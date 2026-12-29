@@ -50,3 +50,21 @@ def test_volume_restored_when_playback_fails():
         except RuntimeError:
             pass
     assert cast.set_volume.call_args_list[-1] == mock.call(0.36)
+
+
+def test_group_volumes_restored_per_speaker():
+    group, a, b = pretend(tts.MEDIA_APP), pretend(None), pretend(None)
+    a.status.volume_level, b.status.volume_level = 0.2, 0.7
+    run(group, volume=50, members=[a, b])
+    assert a.set_volume.call_args_list == [mock.call(0.5), mock.call(0.2)]
+    assert b.set_volume.call_args_list == [mock.call(0.5), mock.call(0.7)]
+    group.set_volume.assert_not_called()
+
+
+def test_group_members_matched_by_id():
+    group, a, b = mock.MagicMock(), mock.MagicMock(), mock.MagicMock()
+    a.uuid, b.uuid = 'aa-11', 'bb-22'
+    a.cast_info.cast_type = b.cast_info.cast_type = 'audio'
+    controller, status = mock.MagicMock(members=['AA11']), mock.MagicMock()
+    group.__dict__['member_asker'] = (controller, status)
+    assert tts.group_members(group, {'a': a, 'b': b}) == [a]
