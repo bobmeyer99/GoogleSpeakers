@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+persist/
+files/
+logs/
+dist/
+*.log
+*.key
+*.cert
+*.pem
+*.lock
+*.pid
+*.env
+.iox_env
+.vscode/
+*.tmp

@@ -1,0 +1,127 @@
+{
+  "editors": [
+    {
+      "id": "msg",
+      "ranges": [
+        {
+          "uom": "25",
+          "subset": "1",
+          "names": {
+            "1": "This is an announcement"
+          }
+        }
+      ]
+    },
+    {
+      "id": "vol",
+      "ranges": [
+        {
+          "uom": "51",
+          "min": 0,
+          "max": 100,
+          "step": 1
+        }
+      ]
+    },
+    {
+      "id": "spkst",
+      "ranges": [
+        {
+          "uom": "25",
+          "subset": "0,1,2,3",
+          "names": {
+            "0": "Not Found",
+            "1": "Ready",
+            "2": "Speaking",
+            "3": "Failed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ED_CONTROLLER_ST",
+      "ranges": [
+        {
+          "subset": "0,1",
+          "uom": "25",
+          "names": {
+            "0": "Not Connected",
+            "1": "Connected"
+          }
+        }
+      ]
+    }
+  ],
+  "nodedefs": [
+    {
+      "id": "controller",
+      "name": "Google Speakers",
+      "properties": [
+        {
+          "id": "ST",
+          "name": "Status",
+          "editor": "ED_CONTROLLER_ST"
+        }
+      ],
+      "cmds": {
+        "sends": [],
+        "accepts": [
+          {
+            "id": "DISCOVER",
+            "name": "Find Speakers",
+            "native": "false"
+          }
+        ]
+      },
+      "links": {
+        "ctl": [],
+        "rsp": []
+      }
+    },
+    {
+      "id": "speaker",
+      "name": "Google Speaker",
+      "properties": [
+        {
+          "id": "ST",
+          "name": "Speaker",
+          "editor": "spkst"
+        },
+        {
+          "id": "SVOL",
+          "name": "Volume",
+          "editor": "vol"
+        }
+      ],
+      "cmds": {
+        "sends": [],
+        "accepts": [
+          {
+            "id": "SAY",
+            "name": "Say message",
+            "native": "false",
+            "format": "//Say/Say ${v}/VOL//, volume ${v}/",
+            "parameters": [
+              {
+                "id": "",
+                "editor": "msg",
+                "optional": false
+              },
+              {
+                "id": "VOL",
+                "name": "Volume",
+                "editor": "vol",
+                "optional": true
+              }
+            ]
+          }
+        ]
+      },
+      "links": {
+        "ctl": [],
+        "rsp": []
+      }
+    }
+  ],
+  "linkdefs": []
+}
