@@ -15,3 +15,5 @@ dist/
 .iox_env
 .vscode/
 *.tmp
+
+server_entry.json
