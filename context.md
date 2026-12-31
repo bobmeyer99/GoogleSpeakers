@@ -40,3 +40,7 @@ Used made-up speaker names in tests and comments before first GitHub upload.
 
 Added Google speaker groups, with per-speaker volume restore.
 
+## 2026-12-31T01:23:43.002646+00:00
+
+0.4.1: group backup message, missing speaker warning, search on home network only, quieter audio download logging.
+

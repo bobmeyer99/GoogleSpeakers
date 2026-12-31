@@ -66,10 +66,23 @@ def make_audio(text, lang, folder):
     return filename
 
 
+def _log_download(self, format, *args):
+    LOGGER.debug('%s ' + format, self.address_string(), *args)
+
+
+def _log_problem(self, format, *args):
+    LOGGER.warning('%s ' + format, self.address_string(), *args)
+
+
+# Normal downloads are not errors, so keep them out of the error log.
+_AudioHandler = type('_AudioHandler', (http.server.SimpleHTTPRequestHandler,),
+                     {'log_message': _log_download, 'log_error': _log_problem})
+
+
 def start_server(folder):
     """Serve only the audio folder, on a free port."""
     os.makedirs(folder, exist_ok=True)
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=folder)
+    handler = functools.partial(_AudioHandler, directory=folder)
     server = http.server.ThreadingHTTPServer(('0.0.0.0', 0), handler)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -87,7 +100,12 @@ def find_casts():
     import pychromecast
     import zeroconf
     # Another eisy service holds the normal mDNS port, so ask for direct replies.
-    zc = zeroconf.Zeroconf(unicast=True, ip_version=zeroconf.IPVersion.V4Only)
+    # Search only on the home network; the loopback address cannot send this.
+    try:
+        interfaces = [local_ip('224.0.0.251')]
+    except OSError:
+        interfaces = zeroconf.InterfaceChoice.All
+    zc = zeroconf.Zeroconf(interfaces=interfaces, unicast=True, ip_version=zeroconf.IPVersion.V4Only)
     casts, browser = pychromecast.get_chromecasts(timeout=10, zeroconf_instance=zc)
     # Speakers and speaker groups; TVs and video Chromecasts are left out.
     return {normalize(c.name): c for c in casts if c.cast_info.cast_type in ('audio', 'group')}, (browser, zc)
