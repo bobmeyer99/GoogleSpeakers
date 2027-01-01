@@ -1,10 +1,27 @@
 import json
+import logging
 import os
 import threading
+import time
 
 import udi_interface
 
 import tts
+
+_logged = {}
+
+
+def _once_an_hour(record):
+    """Let each connection error into the log once an hour, not over and over."""
+    message = record.getMessage()
+    now = time.time()
+    if now - _logged.get(message, 0) < 3600:
+        return False
+    _logged[message] = now
+    return True
+
+
+logging.getLogger('pychromecast.socket_client').addFilter(_once_an_hour)
 
 
 class SpeakerNode(udi_interface.Node):
@@ -68,6 +85,19 @@ def add_speaker(ctl, name):
         ctl.speakers[address] = node
 
 
+def answering(casts):
+    """Keep only the speakers that really reply; close the others."""
+    good, bad = {}, {}
+    for key, cast in casts.items():
+        try:
+            cast.wait(timeout=10)
+            good[key] = cast
+        except Exception:
+            bad[key] = cast
+    disconnect(bad)
+    return good
+
+
 def disconnect(casts):
     for cast in casts.values():
         try:
@@ -77,9 +107,11 @@ def disconnect(casts):
 
 
 def find(ctl):
+    # Close the connections first: they still need the search while they are open.
+    disconnect(ctl.casts)
+    ctl.casts = {}
     tts.stop_finding(ctl.browser)
     ctl.browser = None
-    disconnect(ctl.casts)
     ctl.casts, ctl.browser = tts.find_casts()
     # A typed list limits the speakers; an empty one means every speaker found.
     names = wanted_names(ctl)
@@ -91,21 +123,35 @@ def find(ctl):
             json.dump(names, f)
     for name in names:
         add_speaker(ctl, name)
-    missing = []
+    seen = set(ctl.casts)
+    ctl.casts = answering(ctl.casts)
+    problems = {}
     for node in ctl.speakers.values():
-        found = tts.normalize(node.speaker_name) in ctl.casts
-        node.setDriver('ST', 1 if found else 0, force=True)
-        if found:
-            cast = ctl.casts[tts.normalize(node.speaker_name)]
+        key = tts.normalize(node.speaker_name)
+        cast = ctl.casts.get(key)
+        node.setDriver('ST', 1 if cast else 0, force=True)
+        if cast:
             try:
-                cast.wait(timeout=5)
                 node.setDriver('SVOL', round(cast.status.volume_level * 100), force=True)
             except Exception:
                 pass
         else:
-            missing.append(node.speaker_name)
-    if missing:
-        ctl.poly.Notices['missing'] = 'Speaker not found: ' + ', '.join(missing)
+            problems[node.speaker_name] = 'not answering' if key in seen else 'not found'
+    report(ctl, problems)
+
+
+def report(ctl, problems):
+    """Log only what changed since the last check, and show what is wrong now."""
+    before = ctl.__dict__.get('problems') or {}
+    for name, problem in problems.items():
+        if before.get(name) != problem:
+            udi_interface.LOGGER.warning('%s: %s', name, problem)
+    for name in before:
+        if name not in problems:
+            udi_interface.LOGGER.warning('%s: answering again', name)
+    ctl.problems = problems
+    if problems:
+        ctl.poly.Notices['missing'] = ', '.join('%s: %s' % item for item in problems.items())
     elif not ctl.speakers:
         ctl.poly.Notices['missing'] = 'No Google speakers found on the network.'
     else:
@@ -191,7 +237,7 @@ def say(ctl, node, index, volume):
             find(ctl)
         cast = ctl.casts.get(key)
         if cast is None:
-            raise RuntimeError('speaker not found on the network')
+            raise RuntimeError('the speaker is not answering')
         node.setDriver('ST', 2, force=True)
         url = 'http://%s:%d/%s' % (tts.local_ip(cast.cast_info.host), ctl.server.server_address[1], filename)
         def group_extra(cast):
@@ -209,10 +255,11 @@ def say(ctl, node, index, volume):
         except tts.NotReady as err:
             udi_interface.LOGGER.warning('%s was not ready (%s). Reconnecting to try once more.',
                                          node.speaker_name, err)
+            time.sleep(5)
             find(ctl)
             cast = ctl.casts.get(key)
             if cast is None:
-                raise RuntimeError('speaker not found on the network')
+                raise RuntimeError('the speaker is not answering')
             node.setDriver('ST', 2, force=True)
             url = 'http://%s:%d/%s' % (tts.local_ip(cast.cast_info.host), ctl.server.server_address[1], filename)
             tts.announce(cast, url, volume, resume, **group_extra(cast))

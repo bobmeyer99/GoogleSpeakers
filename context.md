@@ -44,3 +44,15 @@ Added Google speaker groups, with per-speaker volume restore.
 
 0.4.1: group backup message, missing speaker warning, search on home network only, quieter audio download logging.
 
+## 2027-01-01T01:10:57.604423+00:00
+
+Reliability: Ready only when a speaker answers; close connections before the search; repeated connection errors logged once an hour; wait 5 s before the retry.
+
+## 2027-01-01T01:11:07.930966+00:00
+
+Reliability: Ready only when a speaker answers; close connections before the search; repeated connection errors logged once an hour; wait 5 s before the retry.
+
+## 2027-01-01T01:17:50.590530+00:00
+
+Check speakers every 10 minutes (longPoll 600) instead of the hourly setting in the file.
+
